@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SnakeSpeech — Text to Speech</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg: #f4f1ec;
+      --surface: #ffffff;
+      --surface2: #ede9e2;
+      --border: #d6d0c4;
+      --text-primary: #1a1714;
+      --text-secondary: #6b6660;
+      --accent: #2d5be3;
+      --accent-glow: rgba(45, 91, 227, 0.18);
+      --accent2: #2fac0c;
+      --btn-play-bg: #1a1714;
+      --btn-play-text: #f4f1ec;
+      --btn-stop-bg: #f4f1ec;
+      --btn-stop-text: #1a1714;
+      --slider-track: #d6d0c4;
+      --slider-thumb: #2d5be3;
+      --shadow: 0 8px 40px rgba(0,0,0,0.08), 0 2px 8px rgba(0,0,0,0.04);
+      --shadow-btn: 0 4px 16px rgba(0,0,0,0.12);
+      --grain-opacity: 0.03;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0e0d0b;
+      --surface: #181614;
+      --surface2: #211f1c;
+      --border: #2e2b26;
+      --text-primary: #f0ece4;
+      --text-secondary: #7a746a;
+      --accent: #4d7fff;
+      --accent-glow: rgba(77, 127, 255, 0.22);
+      --accent2: #28df31;
+      --btn-play-bg: #4d7fff;
+      --btn-play-text: #ffffff;
+      --btn-stop-bg: #211f1c;
+      --btn-stop-text: #f0ece4;
+      --slider-track: #2e2b26;
+      --slider-thumb: #4d7fff;
+      --shadow: 0 8px 40px rgba(0,0,0,0.5), 0 2px 8px rgba(0,0,0,0.3);
+      --shadow-btn: 0 4px 20px rgba(77,127,255,0.3);
+      --grain-opacity: 0.05;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      min-height: 100vh;
+      background-color: var(--bg);
+      color: var(--text-primary);
+      font-family: 'DM Sans', system-ui, sans-serif;
+      transition: background-color 0.4s ease, color 0.4s ease;
+    }
+
+    /* Grain overlay */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9999;
+      opacity: var(--grain-opacity);
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+      background-size: 200px 200px;
+    }
+
+    .font-display { font-family: 'Syne', sans-serif; }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+
+    /* Main card */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 28px;
+      box-shadow: var(--shadow);
+      transition: background 0.4s ease, border-color 0.4s ease, box-shadow 0.4s ease;
+    }
+
+    /* Textarea */
+    textarea {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      border-radius: 18px;
+      resize: none;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 1rem;
+      line-height: 1.7;
+      width: 100%;
+      padding: 1.25rem 1.5rem;
+      outline: none;
+      transition: all 0.25s ease;
+      caret-color: var(--accent);
+    }
+
+    textarea::placeholder { color: var(--text-secondary); }
+
+    textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+
+    /* Select */
+    select {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      border-radius: 14px;
+      padding: 0.75rem 2.5rem 0.75rem 1rem;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 0.9rem;
+      width: 100%;
+      outline: none;
+      cursor: pointer;
+      appearance: none;
+      -webkit-appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%236b6660' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 14px center;
+      transition: all 0.25s ease;
+    }
+
+    select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+
+    /* Sliders */
+    .slider-wrap { position: relative; }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 5px;
+      background: var(--slider-track);
+      border-radius: 99px;
+      outline: none;
+      cursor: pointer;
+      transition: background 0.3s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--slider-thumb);
+      box-shadow: 0 2px 8px var(--accent-glow);
+      cursor: grab;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:active {
+      transform: scale(1.2);
+      cursor: grabbing;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 20px;
+      height: 20px;
+      border: none;
+      border-radius: 50%;
+      background: var(--slider-thumb);
+      cursor: grab;
+    }
+
+    /* Progress fill via JS gradient */
+    input[type="range"].filled {
+      background: linear-gradient(to right, var(--accent) 0%, var(--accent) var(--pct), var(--slider-track) var(--pct), var(--slider-track) 100%);
+    }
+
+    /* Buttons */
+    .btn-play {
+      background: var(--btn-play-bg);
+      color: var(--btn-play-text);
+      border-radius: 50px;
+      padding: 0.85rem 2rem;
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 0.95rem;
+      letter-spacing: 0.03em;
+      border: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      box-shadow: var(--shadow-btn);
+      transition: transform 0.18s ease, box-shadow 0.18s ease, opacity 0.2s;
+    }
+
+    .btn-play:hover { transform: translateY(-2px) scale(1.02); }
+    .btn-play:active { transform: scale(0.97); }
+    .btn-play:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+    .btn-stop {
+      background: var(--btn-stop-bg);
+      color: var(--btn-stop-text);
+      border: 1.5px solid var(--border);
+      border-radius: 50px;
+      padding: 0.85rem 1.75rem;
+      font-family: 'Syne', sans-serif;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      transition: transform 0.18s ease, background 0.2s, border-color 0.2s;
+    }
+
+    .btn-stop:hover {
+      background: var(--surface2);
+      transform: translateY(-1px);
+    }
+
+    .btn-stop:active { transform: scale(0.97); }
+
+    /* Theme toggle */
+    .toggle-wrap {
+      position: relative;
+      width: 52px;
+      height: 28px;
+    }
+
+    .toggle-wrap input { opacity: 0; width: 0; height: 0; position: absolute; }
+
+    .toggle-track {
+      position: absolute;
+      inset: 0;
+      background: var(--surface2);
+      border: 1.5px solid var(--border);
+      border-radius: 99px;
+      cursor: pointer;
+      transition: background 0.3s ease, border-color 0.3s;
+    }
+
+    [data-theme="dark"] .toggle-track {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .toggle-thumb {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 20px;
+      height: 20px;
+      background: white;
+      border-radius: 50%;
+      transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+      pointer-events: none;
+    }
+
+    [data-theme="dark"] .toggle-thumb {
+      transform: translateX(24px);
+    }
+
+    /* Waveform animation */
+    .wave-bar {
+      width: 3px;
+      background: var(--accent);
+      border-radius: 99px;
+      animation: wave 1.2s ease-in-out infinite;
+      transform-origin: bottom;
+    }
+
+    .wave-bar:nth-child(1) { animation-delay: 0s; height: 8px; }
+    .wave-bar:nth-child(2) { animation-delay: 0.15s; height: 16px; }
+    .wave-bar:nth-child(3) { animation-delay: 0.3s; height: 24px; }
+    .wave-bar:nth-child(4) { animation-delay: 0.15s; height: 16px; }
+    .wave-bar:nth-child(5) { animation-delay: 0s; height: 8px; }
+
+    @keyframes wave {
+      0%, 100% { transform: scaleY(0.4); opacity: 0.5; }
+      50% { transform: scaleY(1); opacity: 1; }
+    }
+
+    .waveform { display: none; align-items: flex-end; gap: 3px; height: 28px; }
+    .waveform.active { display: flex; }
+
+    /* Status badge */
+    .status-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--text-secondary);
+      transition: background 0.3s;
+    }
+    .status-dot.speaking { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,0.2); animation: pulse-dot 1.5s ease infinite; }
+    @keyframes pulse-dot { 0%,100%{box-shadow:0 0 0 3px rgba(34,197,94,0.2)} 50%{box-shadow:0 0 0 6px rgba(34,197,94,0.08)} }
+
+    /* Label */
+    label {
+      font-size: 0.78rem;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      display: block;
+      margin-bottom: 0.5rem;
+    }
+
+    /* Character count */
+    .char-count {
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      transition: color 0.2s;
+    }
+    .char-count.warn { color: #f59e0b; }
+    .char-count.limit { color: #ef4444; }
+
+    /* Subtle tag */
+    .tag {
+      display: inline-block;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 99px;
+      padding: 0.25rem 0.75rem;
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    /* Accent gradient text */
+    .gradient-text {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    /* Divider */
+    .divider {
+      height: 1px;
+      background: var(--border);
+      width: 100%;
+    }
+
+    /* Fade in on load */
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(24px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .fade-up { animation: fadeUp 0.5s ease forwards; }
+    .fade-up-d1 { animation-delay: 0.08s; opacity: 0; }
+    .fade-up-d2 { animation-delay: 0.16s; opacity: 0; }
+    .fade-up-d3 { animation-delay: 0.24s; opacity: 0; }
+
+    /* Mobile tweaks */
+    @media (max-width: 480px) {
+      .card { border-radius: 20px; }
+      textarea { font-size: 0.95rem; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4 py-10">
+
+  <!-- Header -->
+  <div class="w-full max-w-xl mb-6 flex items-center justify-between fade-up">
+    <div>
+      <h1 class="font-display text-2xl font-800 tracking-tight" style="font-weight:800; font-family:'Syne',sans-serif;">
+        Snake<span class="gradient-text">Speech</span>
+      </h1>
+      <p style="color:var(--text-secondary); font-size:0.82rem; margin-top:2px;">Browser Text-to-Speech Studio</p>
+    </div>
+    <div class="flex items-center gap-3">
+      <span style="font-size:0.8rem; color:var(--text-secondary);" id="themeLabel">Light</span>
+      <label class="toggle-wrap" title="Toggle dark mode">
+        <input type="checkbox" id="themeToggle" />
+        <div class="toggle-track">
+          <div class="toggle-thumb"></div>
+        </div>
+      </label>
+    </div>
+  </div>
+
+  <!-- Main Card -->
+  <div class="card w-full max-w-xl p-6 sm:p-8 flex flex-col gap-6 fade-up fade-up-d1">
+
+    <!-- Status bar -->
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <div class="status-dot" id="statusDot"></div>
+        <span style="font-size:0.82rem; color:var(--text-secondary);" id="statusText">Ready</span>
+      </div>
+      <div class="waveform" id="waveform">
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+        <div class="wave-bar"></div>
+      </div>
+      <span class="tag" id="charCount">0 chars</span>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- Textarea -->
+    <div>
+      <label for="textInput">Your Text</label>
+      <textarea
+        id="textInput"
+        rows="7"
+        placeholder="Type or paste something to bring to life with your voice…"
+        maxlength="5000"
+      ></textarea>
+      <div class="flex justify-end mt-2">
+        <span class="char-count" id="charCountBottom">0 / 5000</span>
+      </div>
+    </div>
+
+    <!-- Voice Select -->
+    <div class="fade-up fade-up-d2">
+      <label for="voiceSelect">Voice</label>
+      <div style="position:relative;">
+        <select id="voiceSelect">
+          <option value="">Loading voices…</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Sliders row -->
+    <div class="grid grid-cols-2 gap-5 fade-up fade-up-d2">
+      <!-- Rate -->
+      <div>
+        <div class="flex justify-between items-center mb-3">
+          <label style="margin-bottom:0;">Speed</label>
+          <span id="rateVal" style="font-size:0.82rem; color:var(--accent); font-family:'Syne',sans-serif; font-weight:600;">1.0×</span>
+        </div>
+        <input type="range" id="rateSlider" class="filled" min="0.5" max="2" step="0.1" value="1.0" />
+        <div class="flex justify-between mt-1">
+          <span style="font-size:0.7rem; color:var(--text-secondary);">0.5×</span>
+          <span style="font-size:0.7rem; color:var(--text-secondary);">2×</span>
+        </div>
+      </div>
+
+      <!-- Pitch -->
+      <div>
+        <div class="flex justify-between items-center mb-3">
+          <label style="margin-bottom:0;">Pitch</label>
+          <span id="pitchVal" style="font-size:0.82rem; color:var(--accent); font-family:'Syne',sans-serif; font-weight:600;">1.0</span>
+        </div>
+        <input type="range" id="pitchSlider" class="filled" min="0" max="2" step="0.1" value="1.0" />
+        <div class="flex justify-between mt-1">
+          <span style="font-size:0.7rem; color:var(--text-secondary);">Low</span>
+          <span style="font-size:0.7rem; color:var(--text-secondary);">High</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- Buttons -->
+    <div class="flex gap-3 fade-up fade-up-d3">
+      <button class="btn-play flex-1 justify-center" id="playBtn">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+          <path d="M3 2.5a.5.5 0 0 1 .765-.424l10 5.5a.5.5 0 0 1 0 .848l-10 5.5A.5.5 0 0 1 3 13.5v-11z"/>
+        </svg>
+        Play
+      </button>
+      <button class="btn-play flex-1 justify-center" id="pauseBtn" style="background:var(--surface2); color:var(--text-primary); border:1.5px solid var(--border); box-shadow:none;" disabled>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+          <path d="M5.5 3.5A1.5 1.5 0 0 1 7 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5zm5 0A1.5 1.5 0 0 1 12 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5z"/>
+        </svg>
+        Pause
+      </button>
+      <button class="btn-stop" id="stopBtn">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+          <path d="M5 3.5h6A1.5 1.5 0 0 1 12.5 5v6a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 11V5A1.5 1.5 0 0 1 5 3.5z"/>
+        </svg>
+        Stop
+      </button>
+    </div>
+
+    <!-- Mobile notice -->
+    <p id="mobileNotice" style="display:none; font-size:0.78rem; color:var(--text-secondary); text-align:center; line-height:1.5;">
+      ℹ️ Speech synthesis support varies on mobile. Chrome or Safari recommended.
+    </p>
+
+  </div>
+
+  <!-- Footer -->
+  <p class="mt-6 fade-up fade-up-d3" style="font-size:0.75rem; color:var(--text-secondary);">
+    Powered by <span style="color:var(--accent); font-weight:500;">Web Speech API</span> · Works in Chrome, Edge & Safari
+  </p>
+
+<script>
+  (() => {
+    /* ─── Theme ─────────────────────────────────────────── */
+    const html = document.documentElement;
+    const themeToggle = document.getElementById('themeToggle');
+    const themeLabel  = document.getElementById('themeLabel');
+
+    function applyTheme(dark) {
+      html.setAttribute('data-theme', dark ? 'dark' : 'light');
+      themeToggle.checked = dark;
+      themeLabel.textContent = dark ? 'Dark' : 'Light';
+      localStorage.setItem('speakeasy-theme', dark ? 'dark' : 'light');
+    }
+
+    const saved = localStorage.getItem('speakeasy-theme');
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    applyTheme(saved ? saved === 'dark' : prefersDark);
+
+    themeToggle.addEventListener('change', () => applyTheme(themeToggle.checked));
+
+    /* ─── Elements ───────────────────────────────────────── */
+    const textInput   = document.getElementById('textInput');
+    const voiceSelect = document.getElementById('voiceSelect');
+    const rateSlider  = document.getElementById('rateSlider');
+    const pitchSlider = document.getElementById('pitchSlider');
+    const rateVal     = document.getElementById('rateVal');
+    const pitchVal    = document.getElementById('pitchVal');
+    const playBtn     = document.getElementById('playBtn');
+    const pauseBtn    = document.getElementById('pauseBtn');
+    const stopBtn     = document.getElementById('stopBtn');
+    const statusDot   = document.getElementById('statusDot');
+    const statusText  = document.getElementById('statusText');
+    const waveform    = document.getElementById('waveform');
+    const charCount   = document.getElementById('charCount');
+    const charCountB  = document.getElementById('charCountBottom');
+
+    /* ─── Mobile detection ───────────────────────────────── */
+    if (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) {
+      document.getElementById('mobileNotice').style.display = 'block';
+    }
+
+    /* ─── TTS check ──────────────────────────────────────── */
+    if (!window.speechSynthesis) {
+      statusText.textContent = 'Not supported in this browser';
+      playBtn.disabled = true;
+    }
+
+    /* ─── Voices ─────────────────────────────────────────── */
+    let voices = [];
+
+    function populateVoices() {
+      voices = window.speechSynthesis.getVoices();
+      if (!voices.length) return;
+
+      voiceSelect.innerHTML = '';
+
+      // Group by language
+      const groups = {};
+      voices.forEach((v, i) => {
+        const lang = v.lang || 'Unknown';
+        if (!groups[lang]) groups[lang] = [];
+        groups[lang].push({ v, i });
+      });
+
+      Object.entries(groups).sort((a, b) => a[0].localeCompare(b[0])).forEach(([lang, list]) => {
+        const grp = document.createElement('optgroup');
+        grp.label = lang;
+        list.forEach(({ v, i }) => {
+          const opt = document.createElement('option');
+          opt.value = i;
+          opt.textContent = v.name + (v.default ? ' ★' : '');
+          if (v.default) opt.selected = true;
+          grp.appendChild(opt);
+        });
+        voiceSelect.appendChild(grp);
+      });
+    }
+
+    populateVoices();
+    if (window.speechSynthesis.onvoiceschanged !== undefined) {
+      window.speechSynthesis.onvoiceschanged = populateVoices;
+    }
+
+    /* ─── Slider fill & labels ───────────────────────────── */
+    function updateSlider(slider, labelEl, suffix) {
+      const min = parseFloat(slider.min);
+      const max = parseFloat(slider.max);
+      const val = parseFloat(slider.value);
+      const pct = ((val - min) / (max - min)) * 100;
+      slider.style.setProperty('--pct', pct + '%');
+      labelEl.textContent = val.toFixed(1) + suffix;
+    }
+
+    rateSlider.addEventListener('input', () => updateSlider(rateSlider, rateVal, '×'));
+    pitchSlider.addEventListener('input', () => updateSlider(pitchSlider, pitchVal, ''));
+
+    updateSlider(rateSlider, rateVal, '×');
+    updateSlider(pitchSlider, pitchVal, '');
+
+    /* ─── Char count ─────────────────────────────────────── */
+    function updateCharCount() {
+      const len = textInput.value.length;
+      const max = 5000;
+      const label = `${len} / ${max}`;
+      charCount.textContent = `${len} chars`;
+      charCountB.textContent = label;
+      charCountB.className = 'char-count' + (len > 4500 ? ' limit' : len > 4000 ? ' warn' : '');
+    }
+    textInput.addEventListener('input', updateCharCount);
+
+    /* ─── Status helpers ─────────────────────────────────── */
+    function setStatus(state) {
+      // states: 'idle' | 'speaking' | 'paused'
+      statusDot.className = 'status-dot' + (state === 'speaking' ? ' speaking' : '');
+      statusText.textContent = state === 'speaking' ? 'Speaking…' : state === 'paused' ? 'Paused' : 'Ready';
+      waveform.className = 'waveform' + (state === 'speaking' ? ' active' : '');
+
+      playBtn.disabled  = state === 'speaking';
+      pauseBtn.disabled = state === 'idle';
+      pauseBtn.innerHTML = state === 'paused'
+        ? `<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M3 2.5a.5.5 0 0 1 .765-.424l10 5.5a.5.5 0 0 1 0 .848l-10 5.5A.5.5 0 0 1 3 13.5v-11z"/></svg>Resume`
+        : `<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M5.5 3.5A1.5 1.5 0 0 1 7 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5zm5 0A1.5 1.5 0 0 1 12 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5z"/></svg>Pause`;
+    }
+
+    /* ─── Speech ─────────────────────────────────────────── */
+    let utterance = null;
+
+    function speak() {
+      const text = textInput.value.trim();
+      if (!text) {
+        textInput.focus();
+        textInput.style.borderColor = '#ef4444';
+        setTimeout(() => { textInput.style.borderColor = ''; }, 1200);
+        return;
+      }
+
+      window.speechSynthesis.cancel();
+
+      utterance = new SpeechSynthesisUtterance(text);
+      utterance.rate  = parseFloat(rateSlider.value);
+      utterance.pitch = parseFloat(pitchSlider.value);
+
+      const selectedIdx = parseInt(voiceSelect.value);
+      if (!isNaN(selectedIdx) && voices[selectedIdx]) {
+        utterance.voice = voices[selectedIdx];
+      }
+
+      utterance.onstart  = () => setStatus('speaking');
+      utterance.onend    = () => setStatus('idle');
+      utterance.onerror  = (e) => {
+        console.warn('Speech error:', e);
+        setStatus('idle');
+      };
+      utterance.onpause  = () => setStatus('paused');
+      utterance.onresume = () => setStatus('speaking');
+
+      window.speechSynthesis.speak(utterance);
+    }
+
+    playBtn.addEventListener('click', speak);
+
+    stopBtn.addEventListener('click', () => {
+      window.speechSynthesis.cancel();
+      setStatus('idle');
+    });
+
+    pauseBtn.addEventListener('click', () => {
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      } else if (window.speechSynthesis.speaking) {
+        window.speechSynthesis.pause();
+      }
+    });
+
+    /* ─── Keyboard shortcut ──────────────────────────────── */
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        speak();
+      }
+      if (e.key === 'Escape') {
+        window.speechSynthesis.cancel();
+        setStatus('idle');
+      }
+    });
+
+    // Hint
+    playBtn.title = 'Play (Ctrl/Cmd + Enter)';
+    stopBtn.title  = 'Stop (Escape)';
+
+  })();
+</script>
+</body>
+</html>
